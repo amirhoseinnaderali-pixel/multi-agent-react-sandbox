@@ -1,8 +1,12 @@
-# VMAR-PS
+# VMAR-PS · Auditing program synthesis with execution feedback
 
 **Verified Multi-Agent ReAct for Iterative Program Synthesis**
 
 VMAR-PS explores whether generating several code candidates, running them against tests, and refining failures with execution feedback improves program-synthesis reliability—and what extra inference cost it adds.
+
+## Why the evaluator matters
+
+A legacy run counted empty outputs as successes and treated four quota errors as code. Its 24 success flags cannot establish correctness. The audit below separates this failure from the later C1–C5 experiment.
 
 ## How it works
 
@@ -44,6 +48,10 @@ The recorded 24/24 legacy “successes” are **invalid as a correctness score**
 The README records a separate controlled comparison on **HumanEval (164 problems)** and **MBPP-sanitized (427 problems)**, with five seeds per condition. However, the task-level result archive is not committed publicly. The aggregate accuracy figures are therefore omitted here: readers cannot independently reconstruct them from the public files.
 
 **Evidence boundary:** the later study is recorded as completed, but its quantitative conclusions are not independently verifiable from the public repository alone.
+
+## Interpreting new runs
+
+The runner now preserves the process status and checks that at least one test was requested, every expected test passed and no test failed before stopping refinement. This change applies to future runs only. The old H-001 flags cannot be rescored without the original test evidence.
 
 ## Reproduce a run
 

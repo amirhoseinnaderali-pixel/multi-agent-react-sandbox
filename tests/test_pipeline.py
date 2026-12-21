@@ -73,3 +73,15 @@ def test_react_iteration_preserves_attempt_history(tmp_path: Path, monkeypatch):
     assert len(result["attempts"]) == 2
     assert result["attempts"][0]["revised"] is False
     assert result["attempts"][1]["revised"] is True
+    assert result["attempts"][0]["execution_result"]["error_type"] == "wrong_output"
+    assert result["first_pass_success"] is False
+    assert result["repair_success"] is True
+
+
+def test_verification_requires_complete_test_coverage():
+    outcome = dict(compiled=True, execution_success=True, tests_passed=1, tests_failed=0)
+    assert pipeline._verified(outcome, 1)
+    assert not pipeline._verified(outcome, 2)
+    assert not pipeline._verified(dict(outcome, tests_passed=0), 0)
+    for key, value in (("timed_out", True), ("model_error", True), ("exit_code", 1)):
+        assert not pipeline._verified(dict(outcome, **{key: value}), 1)

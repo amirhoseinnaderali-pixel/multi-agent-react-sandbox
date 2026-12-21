@@ -12,6 +12,21 @@ from .metrics import summarize_problem
 from .prompts import build_initial_prompt, build_refinement_prompt, extract_code, format_feedback
 from .sandbox import build_sandbox
 
+
+def _verified(result: Dict[str, Any], expected: int) -> bool:
+    """Require successful execution and complete test coverage."""
+    return (
+        expected > 0
+        and result.get("compiled") is True
+        and result.get("execution_success") is True
+        and not result.get("timed_out")
+        and not result.get("model_error")
+        and result.get("exit_code") in (0, None)
+        and result.get("tests_failed") == 0
+        and result.get("tests_passed") == expected
+    )
+
+
 class BudgetTracker:
     def __init__(self, config: Dict[str, Any]):
         budget = config.get("budget", {})
@@ -140,7 +155,12 @@ class ExperimentRunner:
                 else:
                     code = extract_code(response.text)
                     execution = self.sandbox.verify(code, problem.get("tests", []))
-                    execution["error_type"] = classify_failure(execution)
+                    execution["process_success"] = execution.get("execution_success")
+                    execution["execution_success"] = _verified(execution, len(problem.get("tests", [])))
+                    execution["error_type"] = (
+                        "wrong_output" if execution["process_success"] and execution.get("tests_failed")
+                        else classify_failure(execution)
+                    )
                     cost_usd = None
                     if response.input_tokens is not None and response.output_tokens is not None:
                         if input_cost_per_1k is not None and output_cost_per_1k is not None:
