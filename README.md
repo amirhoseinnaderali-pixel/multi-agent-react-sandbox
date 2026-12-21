@@ -1,8 +1,12 @@
-# VMAR-PS
+# VMAR-PS · Auditing program synthesis with execution feedback
 
 **Verified Multi-Agent ReAct for Iterative Program Synthesis**
 
 VMAR-PS explores whether generating several code candidates, running them against tests, and refining failures with execution feedback improves program-synthesis reliability—and what extra inference cost it adds.
+
+## Why the evaluator matters
+
+A legacy run counted empty outputs as successes and treated four quota errors as code. Its 24 success flags cannot establish correctness. The audit below separates this failure from the later C1–C5 experiment.
 
 ## How it works
 
