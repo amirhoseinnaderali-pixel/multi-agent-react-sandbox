@@ -49,6 +49,10 @@ The README records a separate controlled comparison on **HumanEval (164 problems
 
 **Evidence boundary:** the later study is recorded as completed, but its quantitative conclusions are not independently verifiable from the public repository alone.
 
+## Interpreting new runs
+
+The runner now preserves the process status and checks that at least one test was requested, every expected test passed and no test failed before stopping refinement. This change applies to future runs only. The old H-001 flags cannot be rescored without the original test evidence.
+
 ## Reproduce a run
 
 ```bash
