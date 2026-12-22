@@ -1,43 +1,11 @@
-# Security Model
+# Execution Security
 
-This project executes model-generated code. Execution isolation is therefore part of the research method.
+The current rewrite executes generated Python only through the Docker CLI. It never falls back to running candidate code on the host. A missing Docker daemon or local image is an explicit infrastructure failure.
 
-## Docker mode
+Each run uses a non-root UID, disabled networking, CPU, memory, process, and wall-clock limits, a read-only container filesystem, a read-only mount containing only the candidate, a small temporary filesystem, and bounded captured output. The container is removed after execution. Host environment variables and credentials are not passed into it; the Docker socket is not mounted.
 
-The Docker sandbox requests:
+The image is not pulled automatically. Keep `python:3.12-slim` available locally before a real run. These controls reduce risk but do not prove the container runtime is immune to vulnerabilities.
 
-- network disabled
-- read-only root filesystem
-- read-only code mount
-- 512 MB default memory limit
-- 64-process PID limit
-- dropped Linux capabilities
-- no-new-privileges
-- bounded execution time
-- writable /tmp only as a limited tmpfs
+## Historical implementation
 
-These controls reduce exposure but are not a proof of complete container security.
-
-## Subprocess mode
-
-Subprocess execution is explicitly a fallback with weaker isolation.
-
-It uses:
-
-- temporary working directory
-- separate Python process
-- timeout handling
-- best-effort CPU and address-space resource limits on POSIX systems
-- cleanup of temporary files
-
-Subprocess mode does not disable network access and is not equivalent to Docker isolation.
-
-## Research requirements
-
-Every result records the execution mode so that experiments mixing Docker and subprocess execution are visible.
-
-For security-sensitive benchmarks, prefer Docker mode and validate host/container policy independently.
-
-## Secrets
-
-API keys must be supplied through environment variables. No tracked configuration file should contain a real credential.
+The earlier framework could select a subprocess fallback when Docker was unavailable. That mode did not disable network access and was not equivalent to container isolation. H-001 also recorded empty output as process success. The rewritten evaluator requires output comparison and records Docker or evaluation failures separately. The original source and raw H-001 trace remain in Git history and `results2.json`.

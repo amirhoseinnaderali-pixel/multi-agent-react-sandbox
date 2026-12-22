@@ -1,69 +1,74 @@
 # VMAR-PS
+Verified Multi-Agent ReAct for Program Synthesis
 
-**Verified Multi-Agent ReAct for Iterative Program Synthesis**
+## Research Question
 
-VMAR-PS explores whether generating several code candidates, running them against tests, and refining failures with execution feedback improves program-synthesis reliability—and what extra inference cost it adds.
+Can language-model agents improve program synthesis by generating code, checking it in isolation, using visible-test feedback, and making bounded corrections?
 
-## How it works
+## Main Idea
 
-```text
-Problem → independent agents generate code
-        → run candidates in a sandbox
-        → use test failures as feedback
-        → refine candidates (up to R rounds)
-        → select a candidate using test results
+The original framework generated candidates from profiles such as independent solver, algorithm specialist, edge-case specialist, and simplicity specialist, then used execution failures to guide ReAct revisions. The rewrite uses simple generation, review, and repair functions with fixed call limits. It generates up to four candidates rather than H-001's 24 and checks all supplied visible examples before repairing. All roles use the configured model; this is role-based collaboration, not a comparison of providers.
+
+The historical C1-C5 conditions were single-pass, single-agent ReAct, multi-agent sampling, verified selection, and full VMAR-PS.
+
+## Agent Workflow
+
+```mermaid
+flowchart TD
+    P[Problem and public examples] --> G[Generate candidates]
+    G --> S[Run in restricted Docker]
+    S --> V[Compare outputs with expected values]
+    V --> R[Review visible failures]
+    R --> D[Repair within call and attempt limits]
+    D --> S
+    V --> F[Select best visible-test candidate]
+    F --> H[Hidden evaluation after selection]
 ```
 
-The framework records candidates, execution outcomes, errors, runtime, and model-call information when available.
+`baseline` generates once, `debug` repairs one candidate, `review` adds a reviewer before one repair, and `full` generates several candidates, selects with visible tests, then reviews and repairs. These are bounded rewrite conditions, not exact reproductions of the historical runs.
 
-## Conditions compared
+## Execution Sandbox
 
-| Condition | Setup |
-|---|---|
-| **C1 — Single-pass** | One agent, one attempt |
-| **C2 — Single-agent ReAct** | One agent refines code using execution feedback |
-| **C3 — Multi-agent** | Several independent candidates, no refinement |
-| **C4 — Verified multi-agent** | Several candidates; select using tests |
-| **C5 — VMAR-PS** | Multi-agent generation, feedback, refinement, and test-based selection |
+Programs run only in Docker: network disabled, non-root UID, read-only root filesystem and code mount, limited CPU, memory, processes, time, and captured output. Docker and the `python:3.12-slim` image must already be available; there is no host-execution fallback or automatic image pull.
 
-## What happened?
+## Evaluation
 
-### 1. Historical run H-001: useful failure analysis, not a performance result
+Process exit success only means the program did not report a runtime failure. Visible-test success means every supplied example matches, but does not prove hidden-case correctness. Empty output is rejected when an answer is expected; an explicitly empty expected answer is allowed. Tests default to whitespace-normalized comparison; exact and numeric-tolerance modes must be requested in the test data.
 
-The preserved legacy run attempted one simple factorial problem with 24 candidates. It exposed important measurement bugs:
+Visible examples may guide selection and repair. Hidden tests are passed only to final evaluation, after agents stop. The CSV separates attempted and completed tests so infrastructure failures remain visible in coverage. `attempts` counts candidate generations; `model_calls` also includes review calls. This repository's example contains no hidden tests, so it cannot measure hidden accuracy.
 
-- **No refinement actually occurred**, despite a configured limit of three rounds.
-- **Four API quota-error messages were treated as code.**
-- Some processes were marked successful despite empty output; the old success flag therefore did not establish correctness.
-- Stdin handling and process termination produced misleading timeouts.
+## Historical Evaluation Error
 
-The recorded 24/24 legacy “successes” are **invalid as a correctness score**. H-001 is kept as a case study in how evaluation can go wrong—not as evidence that the method works better.
+H-001's `results2.json` preserves 24 factorial candidate traces. All 24 legacy success flags are true, but all 24 captured outputs are empty; four code entries contain API quota-error text. The run also recorded one iteration per candidate, despite allowing three refinement rounds, and the old verifier used only the first test with broken stdin handling. The `24/24` figure is invalid as a correctness rate. The rewritten evaluator requires expected outputs and checks actual output, exit status, timeout, and infrastructure state; its regression test rejects the historical empty-output pattern.
 
-### 2. Later C1–C5 study: results reported, raw archive missing
+## Results
 
-The README records a separate controlled comparison on **HumanEval (164 problems)** and **MBPP-sanitized (427 problems)**, with five seeds per condition. However, the task-level result archive is not committed publicly. The aggregate accuracy figures are therefore omitted here: readers cannot independently reconstruct them from the public files.
+No research measurements were produced during this rewrite. `docs/paper.md` reports a later HumanEval/MBPP comparison, but its task-level archive is absent, so those claims cannot be reproduced. H-001 remains evidence of an evaluation failure, not method accuracy.
 
-**Evidence boundary:** the later study is recorded as completed, but its quantitative conclusions are not independently verifiable from the public repository alone.
-
-## Reproduce a run
+## How to Run
 
 ```bash
-python -m pip install -e ".[dev]"
-python scripts/run_experiment.py --config configs/vmar_ps.yaml
-python scripts/evaluate.py --results results
+python main.py --demo
+docker pull python:3.12-slim
+export GEMINI_API_KEY="your-key"
+python main.py --limit 5
+python main.py --method baseline
+python main.py --method debug
+python main.py --method full
+python main.py --all
+python main.py --reevaluate-h001
 ```
 
-The configs for C1–C5 live in `configs/`. Running them starts a new experiment; it does **not** recover the missing task-level archive from the later study.
+The demo is offline, simulates model and execution responses, and writes no research CSV. Real runs write a timestamped CSV under `results/`, preserving earlier runs; calls to Gemini may incur charges. Provider token counts are recorded only when returned. The preserved YAML files and long-form documents describe the historical framework, not the new `config.py` defaults.
 
-## Execution safety
-
-Docker mode requests restrictions such as disabled networking, read-only mounts, resource limits, dropped capabilities, and timeouts. The subprocess fallback provides weaker isolation and should not be treated as equivalent to Docker. See [docs/security.md](docs/security.md).
+`--reevaluate-h001` runs only the preserved candidate code, with Docker, against the bundled visible factorial examples. It makes no model calls and produces a new re-evaluation CSV, not a replacement historical result.
 
 ## Limitations
 
-- Visible-test selection can overestimate performance on hidden tests.
-- Equal model-call budgets do not mean equal FLOPs or cost.
-- H-001 has no valid correctness score and no recorded token/cost data.
-- The later study's raw task-level results are not publicly committed.
+H-001 used one toy factorial problem, and its model/provider were not recorded. Historical configs target Gemini, but do not establish which model ran. The later study lacks raw task-level results. The bundled factorial case is a safe fixture, not a representative benchmark. Equal call limits do not imply equal FLOPs or cost.
 
-See [docs/research_report.md](docs/research_report.md) for the H-001 analysis and [CITATION.cff](CITATION.cff) for citation information.
+## References
+
+- Historical methods and H-001 evidence: [`docs/research_report.md`](docs/research_report.md)
+- Original study write-up: [`docs/paper.md`](docs/paper.md)
+- Dataset citations and project metadata: [`CITATION.cff`](CITATION.cff)
